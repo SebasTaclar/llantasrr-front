@@ -34,17 +34,35 @@
     <!-- Búsqueda flotante entre hero y categorías (visible en desktop) -->
     <div class="hero-floating-search" role="search" aria-label="Buscar llantas rápida">
       <div class="floating-top-btns">
-        <button type="button" class="toggle-btn" :class="{ active: form.vehicle === 'moto' }" @click="selectVehicle('moto')">Buscar Llantas para Moto</button>
-        <button type="button" class="toggle-btn" :class="{ active: form.vehicle === 'carro' }" @click="selectVehicle('carro')">Buscar Llantas para Carro</button>
+        <button
+          v-if="motoCategory"
+          type="button"
+          class="toggle-btn"
+          :class="{ active: form.vehicle === motoCategory.id }"
+          @click="selectVehicle(motoCategory.id)"
+        >
+          Buscar Llantas para {{ motoCategory.name }}
+        </button>
+        <button
+          v-if="carCategory"
+          type="button"
+          class="toggle-btn"
+          :class="{ active: form.vehicle === carCategory.id }"
+          @click="selectVehicle(carCategory.id)"
+        >
+          Buscar Llantas para {{ carCategory.name }}
+        </button>
       </div>
 
       <form class="floating-search-form" @submit.prevent="onSearch">
         <select v-model="form.vehicle" aria-label="Tipo de vehículo">
-          <option value="moto">Moto</option>
-          <option value="carro">Carro</option>
+          <option value="">Todas las categorías</option>
+          <option v-for="category in categoriesWithProducts" :key="category.id" :value="category.id">
+            {{ category.name }}
+          </option>
         </select>
 
-        <input v-model="form.brand" placeholder="Marca (ej: Pirelli)" aria-label="Marca" />
+        <input v-model="form.brand" placeholder="Marca" aria-label="Marca" />
         <input v-model="form.model" placeholder="Modelo" aria-label="Modelo" />
         <input v-model="form.size" placeholder="Medida (ej: 180/70 R14)" aria-label="Medida" />
 
@@ -56,20 +74,39 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useCategories } from '@/composables/useCategories'
 
 const router = useRouter()
-const form = ref({ vehicle: 'moto', brand: '', model: '', size: '' })
+const { categoriesWithProducts, loadCatalog } = useCategories()
+const form = ref({ vehicle: '', brand: '', model: '', size: '' })
 const textVisible = ref(false)
 
+const normalizeName = (name: string) =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+const motoCategory = computed(() =>
+  categoriesWithProducts.value.find((c) => normalizeName(c.name).includes('moto'))
+)
+const carCategory = computed(() =>
+  categoriesWithProducts.value.find((c) => {
+    const n = normalizeName(c.name)
+    return n.includes('carro') || n.includes('automovil') || n.includes('camioneta')
+  })
+)
+
 const onSearch = () => {
-  // Redirigir todas las búsquedas del hero a la página de mantenimiento
-  router.push({ path: '/maintenance' })
+  const query: Record<string, string> = {}
+  if (form.value.vehicle) query.categoryId = form.value.vehicle
+  if (form.value.brand.trim()) query.brand = form.value.brand.trim()
+  if (form.value.model.trim()) query.model = form.value.model.trim()
+  if (form.value.size.trim()) query.size = form.value.size.trim()
+  router.push({ path: '/buscar', query })
 }
 
 const selectVehicle = (v: string) => {
-  form.value.vehicle = v
+  form.value.vehicle = form.value.vehicle === v ? '' : v
 }
 
 // Carrusel de fondo para toda la sección
@@ -112,6 +149,7 @@ const preloadBackgrounds = () => {
 }
 
 onMounted(() => {
+  loadCatalog()
   preloadBackgrounds()
   startBgAutoplay()
   // activar animación de entrada del texto con pequeño retardo

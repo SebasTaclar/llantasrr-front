@@ -5,11 +5,8 @@ export * from './apiConfig'
 export * from './authService'
 export * from './categoryService'
 export * from './productService'
-export * from './playerService'
-export * from './teamService'
-export * from './tournamentService'
+export * from './brandService'
 export * from './paymentService'
-export * from './wallpaperService'
 
 // Exportar tipos comunes
 export type { ApiResponse, ApiError } from './apiConfig'
@@ -20,3 +17,9 @@ export type {
   CreateCategoryResponse,
   GetCategoriesResponse,
 } from '@/types/CategoryType'
+export type {
+  Brand,
+  CreateBrandRequest,
+  CreateBrandResponse,
+  GetBrandsResponse,
+} from '@/types/BrandType'

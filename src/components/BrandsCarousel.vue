@@ -1,5 +1,5 @@
 <template>
-  <section class="brands-section" aria-label="Marcas que ofrecemos">
+  <section v-if="loopBrands.length > 0" class="brands-section" aria-label="Marcas que ofrecemos">
     <div class="brands-inner">
       <div class="brands-heading">
         <h2 class="brands-title1">MARCAS CON LAS QUE</h2>
@@ -21,29 +21,21 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { useBrands } from '@/composables/useBrands'
 
-// Lista de marcas con URLs de logo (usa CDN SimpleIcons cuando esté disponible,
-// o placeholders para las que no tengan un icono directo)
-const brands = ref([
-  { name: 'Michelin', logo: 'https://api.larueda.com.co/imagenes/marcas/Nexen.jpg' },
-  { name: 'Ovation', logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSG8qA7S-oUmhr2Rj6tT48-x9o1YHkxTeTvmw&s' },
-  { name: 'Zeta', logo: 'https://eurollantas.com.co/wp-content/uploads/2025/09/Recurso-63-eurollantas-150x150.jpg' },
-  { name: 'Pirelli', logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSnPGCZnMi4GN7aS5vi6Ucsxneggdw7zLtiVw&s' },
-  { name: 'Bridgestone', logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSSoxCocZBb9eAO-ocVt5np9jXqxiwsruhEOg&s' },
-  { name: 'Continental', logo: 'https://1000marcas.net/wp-content/uploads/2022/12/Continental-Logo.png' },
-  { name: 'Goodyear', logo: 'https://tullanta.com//files/marcas/GOODYEAR.png' },
-  { name: 'Hankook', logo: 'https://1000marcas.net/wp-content/uploads/2020/10/Hankook-logo.png' },
-  { name: 'Toyo Tires', logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS3ZWWuHw4ztm3bguef0YZet58sHG3Bpe7dwg&s' },
-  { name: 'Dunlop', logo: 'https://1000marcas.net/wp-content/uploads/2020/03/Dunlop-Logo-1.png' },
-  { name: 'Kenda', logo: 'https://marvel-b1-cdn.bc0a.com/f00000000270535/s19532.pcdn.co/wp-content/uploads/2023/06/Kenda-1400-1000x500.jpg' }
-])
+// Marcas cargadas desde el backend (/api/v1/brands) - sin listado hardcodeado
+const { brands, loadBrands } = useBrands()
 
-// Duplicamos la lista para conseguir un bucle continuo sin saltos
-const loopBrands = computed(() => [...brands.value, ...brands.value])
+const loopBrands = computed(() => {
+  const items = brands.value.map((b) => ({ name: b.name, logo: b.logoUrl || '' }))
+  return [...items, ...items]
+})
 
 // Velocidad del scroll en segundos (mayor -> más lento). Ajustable según número de marcas.
 const baseDuration = 20
-const animationDuration = Math.max(baseDuration, brands.value.length * 3)
+const animationDuration = computed(() =>
+  Math.max(baseDuration, brands.value.length * 3),
+)
 
 // Animación por JS (requestAnimationFrame) para evitar problemas de scoping con keyframes scoped
 const trackRef = ref<HTMLElement | null>(null)
@@ -60,7 +52,7 @@ const updateSizes = () => {
   if (!trackRef.value) return
   const fullWidth = trackRef.value.scrollWidth
   halfWidth = fullWidth / 2
-  speed = halfWidth / animationDuration
+  speed = halfWidth / animationDuration.value
   offset = offset % (halfWidth || 1)
 }
 
@@ -78,6 +70,7 @@ const step = (time: number) => {
 }
 
 onMounted(async () => {
+  await loadBrands()
   await nextTick()
   updateSizes()
   // esperar a que las imágenes carguen y recalcular

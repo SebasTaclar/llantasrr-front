@@ -37,7 +37,7 @@
             <div class="product-details">
               <h4>{{ product.name }}</h4>
               <p class="category">{{ getCategoryName(product.category) }}</p>
-              <p class="price">${{ product.price.toLocaleString() }}</p>
+              <p class="price">${{ precioActual(product).toLocaleString() }}</p>
               <span
                 :class="['status', product.status]"
               >
@@ -75,6 +75,7 @@
 
 <script setup lang="ts">
 import { useProducts } from '@/composables/useProducts'
+import { precioActual } from '@/types/ProductType'
 
 // Usar el composable de productos
 const { products, availableProducts, categories, getCategoryById } = useProducts()

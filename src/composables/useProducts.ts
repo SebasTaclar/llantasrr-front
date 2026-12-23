@@ -2,24 +2,11 @@ import { ref, computed, watch } from 'vue'
 import { useCategories } from './useCategories'
 import { useBackendProducts } from './useBackendProducts'
 import { productService } from '@/services/api/productService'
-import type { CreateProductRequest, UpdateProductRequest } from '@/types/ProductType'
+import { sortTiresFirst } from '@/types/ProductType'
+import type { Product, CreateProductRequest, UpdateProductRequest } from '@/types/ProductType'
 
-// Tipos para productos
-export interface Product {
-  id: string
-  name: string
-  description: string
-  price: number
-  originalPrice?: number
-  images: string[]
-  category: string
-  status: 'available' | 'out-of-stock' | 'coming-soon'
-  colors?: string[]
-  isShowcase?: boolean
-  showcaseImage?: string
-  createdAt: Date
-  updatedAt?: Date
-}
+// Reexportar el tipo de producto canónico para los consumidores
+export type { Product }
 
 export interface Category {
   id: string
@@ -86,22 +73,30 @@ export function useProducts() {
     // Convertir category (string) a categoryId (number) para el backend
     const categoryId = parseInt(productData.category)
 
-    // Construir requestData solo con campos válidos
+    // Construir requestData solo con campos válidos (nuevo contrato de precios)
     const requestData: CreateProductRequest = {
       name: productData.name,
       description: productData.description,
-      price: productData.price,
+      precioIvaIncluido: productData.precioIvaIncluido,
       images: productData.images,
       categoryId: categoryId,
       status: productData.status,
       colors: productData.colors,
+      tireMeasure: productData.tireMeasure,
+      tireRim: productData.tireRim,
+      extraData: productData.extraData,
       isShowcase: productData.isShowcase,
       showcaseImage: productData.showcaseImage
     }
 
-    // Solo agregar originalPrice si tiene un valor válido (mayor que 0)
-    if (productData.originalPrice && productData.originalPrice > 0) {
-      requestData.originalPrice = productData.originalPrice
+    if (productData.codigo !== undefined) requestData.codigo = productData.codigo
+    if (productData.stock !== undefined) requestData.stock = productData.stock
+    if (productData.brandId !== undefined) requestData.brandId = productData.brandId
+    if (productData.precioVenta !== undefined) requestData.precioVenta = productData.precioVenta
+
+    // Solo agregar precio promocional si tiene un valor válido (mayor que 0)
+    if (productData.precioPromocionalIvaIncluido && productData.precioPromocionalIvaIncluido > 0) {
+      requestData.precioPromocionalIvaIncluido = productData.precioPromocionalIvaIncluido
     }
 
     const result = await createProduct(requestData)
@@ -116,18 +111,22 @@ export function useProducts() {
     delete updateData.id
     delete updateData.createdAt
     delete updateData.updatedAt
+    delete updateData.brandName // nombre derivado, no es campo del backend
 
     if (productData.category) {
       updateData.categoryId = parseInt(productData.category)
       delete updateData.category
     }
 
-    // Si originalPrice es 0, undefined, null o vacío, no enviarlo (o enviarlo como null)
-    if (updateData.originalPrice !== undefined && (!updateData.originalPrice || updateData.originalPrice === 0)) {
-      delete updateData.originalPrice // No enviar si es 0 o vacío
+    // Si el precio promocional es 0, undefined, null o vacío, no enviarlo
+    if (
+      updateData.precioPromocionalIvaIncluido !== undefined &&
+      (!updateData.precioPromocionalIvaIncluido || updateData.precioPromocionalIvaIncluido === 0)
+    ) {
+      delete updateData.precioPromocionalIvaIncluido
     }
 
-    const result = await updateBackendProduct(parseInt(id), updateData)
+    const result = await updateBackendProduct(parseInt(id), updateData as UpdateProductRequest)
     return result.success ? result.data : null
   }
 
@@ -164,16 +163,22 @@ export function useProducts() {
           : response.data.products
 
         // Transformar productos del backend a formato ShowcaseProduct
-        showcaseProducts.value = rawProducts
+        showcaseProducts.value = sortTiresFirst(rawProducts
           .filter(p => p.isShowcase) // Asegurar que solo sean showcase
-          .map(p => ({
-            id: p.id.toString(),
-            name: p.name,
-            description: p.description,
-            price: typeof p.price === 'string' ? parseFloat(p.price) : p.price,
-            image: p.showcaseImage || (typeof p.images === 'string' ? JSON.parse(p.images)[0] : p.images[0]) || '',
-            category: p.categoryId.toString(),
-            createdAt: new Date(p.createdAt)
+          .map(p => {
+            const promo = p.precioPromocionalIvaIncluido
+            const regular = typeof p.precioIvaIncluido === 'string'
+              ? parseFloat(p.precioIvaIncluido)
+              : p.precioIvaIncluido
+            return {
+              id: p.id.toString(),
+              name: p.name,
+              description: p.description,
+              price: promo && promo > 0 ? promo : (regular || 0),
+              image: p.showcaseImage || (typeof p.images === 'string' ? JSON.parse(p.images)[0] : p.images[0]) || '',
+              category: p.categoryId.toString(),
+              createdAt: new Date(p.createdAt)
+            }
           }))
 
         console.log('✅ [useProducts] Productos showcase cargados:', showcaseProducts.value.length)
@@ -197,7 +202,7 @@ export function useProducts() {
       const createRequest: CreateProductRequest = {
         name: productData.name,
         description: productData.description,
-        price: productData.price,
+        precioIvaIncluido: productData.price,
         images: [productData.image],
         categoryId: parseInt(productData.category),
         status: 'available',
@@ -225,7 +230,7 @@ export function useProducts() {
       const updateRequest: UpdateProductRequest = {
         ...(productData.name && { name: productData.name }),
         ...(productData.description && { description: productData.description }),
-        ...(productData.price && { price: productData.price }),
+        ...(productData.price && { precioIvaIncluido: productData.price }),
         ...(productData.image && { images: [productData.image], showcaseImage: productData.image }),
         ...(productData.category && { categoryId: parseInt(productData.category) }),
         isShowcase: true

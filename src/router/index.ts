@@ -48,8 +48,7 @@ const router = createRouter({
     },
     {
       path: '/maintenance',
-      name: 'maintenance',
-      component: () => import('../views/Maintenance.vue'),
+      redirect: '/',
     },
     {
       path: '/automovil',
@@ -63,42 +62,6 @@ const router = createRouter({
       meta: {
         requiresGuest: true, // Solo accesible cuando no está autenticado
       },
-    },
-
-    {
-      path: '/iphone',
-      name: 'iphone',
-      component: () => import('../views/IphonePage.vue'),
-    },
-
-    {
-      path: '/mac',
-      name: 'mac',
-      component: () => import('../views/MacPage.vue'),
-    },
-
-    {
-      path: '/ipad',
-      name: 'ipad',
-      component: () => import('../views/IpadPage.vue'),
-    },
-
-    {
-      path: '/watch',
-      name: 'watch',
-      component: () => import('../views/AppleWatchPage.vue'),
-    },
-
-    {
-      path: '/accesorios',
-      name: 'accesorios',
-      component: () => import('../views/AccesoriosPage.vue'),
-    },
-
-    {
-      path: '/airpods',
-      name: 'airpods',
-      component: () => import('../views/AirPodsPage.vue'),
     },
 
     {

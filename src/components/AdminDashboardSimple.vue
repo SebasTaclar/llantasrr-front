@@ -100,8 +100,8 @@
               <img v-if="product.images && product.images.length > 0" :src="product.images[0]" :alt="product.name" />
               <div v-else class="no-image">📷</div>
               <span :class="['status-badge', product.status]">{{ getStatusText(product.status) }}</span>
-              <span v-if="product.originalPrice && product.originalPrice > product.price" class="discount-badge">
-                -{{ getDiscountPercent(product) }}%
+              <span v-if="descuentoPercent(product) > 0" class="discount-badge">
+                -{{ descuentoPercent(product) }}%
               </span>
             </div>
             <div class="product-info">
@@ -124,9 +124,9 @@
               </div>
 
               <div class="price-block price-block-centered">
-                <span class="current-price">${{ product.price.toLocaleString() }} COP</span>
-                <span v-if="product.originalPrice && product.originalPrice > product.price" class="original-price">
-                  ${{ product.originalPrice.toLocaleString() }} COP
+                <span class="current-price">${{ precioActual(product).toLocaleString() }} COP</span>
+                <span v-if="precioAnterior(product)" class="original-price">
+                  ${{ precioAnterior(product)!.toLocaleString() }} COP
                 </span>
               </div>
 
@@ -460,34 +460,61 @@
           <form @submit.prevent="saveProduct">
             <div class="form-group">
               <label>Nombre del Producto *</label>
-              <input v-model="productForm.name" type="text" class="form-input" required placeholder="Ej: iPhone 15 Pro" />
+              <input v-model="productForm.name" type="text" class="form-input" required placeholder="Ej: Llanta 205/55R16" />
+            </div>
+
+            <div class="form-group">
+              <label>Descripción *</label>
+              <textarea v-model="productForm.description" class="form-input" rows="3" required placeholder="Descripción detallada del producto..."></textarea>
             </div>
 
             <div class="form-group">
               <label>Marca *</label>
-              <select v-model="productForm.description" class="form-input" required>
+              <select v-model="productForm.brandId" class="form-input" required>
                 <option value="">Seleccionar marca</option>
-                <option v-for="brand in brandOptions" :key="brand" :value="brand">
-                  {{ brand }}
+                <option v-for="brand in brands" :key="brand.id" :value="brand.id">
+                  {{ brand.name }}
                 </option>
               </select>
             </div>
 
             <div class="form-row">
               <div class="form-group">
-                <label>Precio *</label>
+                <label>Código *</label>
+                <input v-model="productForm.codigo" type="text" class="form-input" required placeholder="Ej: LLA-001" />
+              </div>
+              <div class="form-group">
+                <label>Stock *</label>
+                <input v-model.number="productForm.stock" type="number" class="form-input" min="0" step="1" required placeholder="0" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>Precio con IVA incluido *</label>
                 <div class="price-input">
                   <span class="currency">$</span>
-                  <input v-model.number="productForm.price" type="number" class="form-input" step="1000" min="0" required placeholder="0" />
+                  <input v-model.number="productForm.precioIvaIncluido" type="number" class="form-input" step="1000" min="0" required placeholder="0" />
                 </div>
               </div>
               <div class="form-group">
-                <label>Precio Original (descuento)</label>
+                <label>Precio promocional con IVA</label>
                 <div class="price-input">
                   <span class="currency">$</span>
-                  <input v-model.number="productForm.originalPrice" type="number" class="form-input" step="1000" min="0" placeholder="0" />
+                  <input v-model.number="productForm.precioPromocionalIvaIncluido" type="number" class="form-input" step="1000" min="0" placeholder="0" />
                 </div>
               </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>Precio de venta (sin IVA)</label>
+                <div class="price-input">
+                  <span class="currency">$</span>
+                  <input v-model.number="productForm.precioVenta" type="number" class="form-input" step="1000" min="0" placeholder="0" />
+                </div>
+              </div>
+              <div class="form-group"></div>
             </div>
 
             <div class="form-row">
@@ -523,6 +550,65 @@
                 />
                 <div v-if="detectedRimLabel" class="tire-size-hint">
                   {{ detectedRimLabel }}
+                </div>
+              </div>
+            </div>
+
+            <!-- Datos técnicos de la llanta (extraData) -->
+            <div class="form-section-group">
+              <label>Datos técnicos de la llanta (extraData)</label>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Propiedad</label>
+                  <input v-model="productForm.extraData.propiedad" type="text" class="form-input" placeholder="Ej: Camioneta" />
+                </div>
+                <div class="form-group">
+                  <label>Rin</label>
+                  <input v-model="productForm.extraData.rin" type="text" class="form-input" placeholder="Ej: 16" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Diseño</label>
+                <input v-model="productForm.extraData.diseno" type="text" class="form-input" placeholder="Ej: DESTINATION A/T 2" />
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Ancho</label>
+                  <input v-model.number="productForm.extraData.ancho" type="number" class="form-input" min="0" placeholder="Ej: 245" />
+                </div>
+                <div class="form-group">
+                  <label>Diámetro</label>
+                  <input v-model.number="productForm.extraData.diametro" type="number" class="form-input" min="0" placeholder="0" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Profundidad</label>
+                  <input v-model.number="productForm.extraData.profundidad" type="number" class="form-input" min="0" placeholder="Ej: 12" />
+                </div>
+                <div class="form-group">
+                  <label>Índice CV</label>
+                  <input v-model="productForm.extraData.indiceCv" type="text" class="form-input" placeholder="Ej: 109 S" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Lonas</label>
+                  <input v-model.number="productForm.extraData.lonas" type="number" class="form-input" min="0" placeholder="0" />
+                </div>
+                <div class="form-group">
+                  <label>Subcategoría</label>
+                  <input v-model="productForm.extraData.subcategoria" type="text" class="form-input" placeholder="Ej: Radial" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Carga sencilla</label>
+                  <input v-model="productForm.extraData.cargaSencilla" type="text" class="form-input" placeholder="Ej: 1030 Kg" />
+                </div>
+                <div class="form-group">
+                  <label>Carga dual</label>
+                  <input v-model="productForm.extraData.cargaDual" type="text" class="form-input" placeholder="Ej: 950 Kg" />
                 </div>
               </div>
             </div>
@@ -569,9 +655,9 @@
             </div>
 
             <!-- Información adicional -->
-            <div v-if="productForm.originalPrice && productForm.originalPrice > productForm.price" class="discount-info">
+            <div v-if="formDiscountPercent > 0" class="discount-info">
               <span class="discount-badge">
-                💰 Descuento: {{ Math.round(((productForm.originalPrice - productForm.price) / productForm.originalPrice) * 100) }}%
+                💰 Descuento: {{ formDiscountPercent }}%
               </span>
             </div>
 
@@ -629,10 +715,9 @@
               <label>Descripción de la novedad*</label>
               <textarea v-model="showcaseForm.description" class="form-input" rows="3" required></textarea>
             </div>
-            <!-- Campo de precio oculto - siempre será 0 para novedades -->
-            <div class="form-group" style="display: none;">
-              <label>Precio</label>
-              <input v-model.number="showcaseForm.price" type="number" class="form-input" min="0" step="1000" />
+            <div class="form-group">
+              <label>Precio (COP) *</label>
+              <input v-model.number="showcaseForm.price" type="number" class="form-input" min="1" step="1000" required />
             </div>
             <div class="form-group">
               <label>Imagen del Producto *</label>
@@ -699,7 +784,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useProducts, type ShowcaseProduct } from '@/composables/useProducts'
-import type { Product } from '@/types/ProductType'
+import { useBrands } from '@/composables/useBrands'
+import {
+  precioActual,
+  precioAnterior,
+  descuentoPercent,
+  type Product,
+  type ProductExtraData,
+} from '@/types/ProductType'
 import type { Category, CreateCategoryRequest } from '@/types/CategoryType'
 import { paymentService } from '@/services/api/paymentService'
 import type { Purchase, ProductPaymentItem } from '@/services/api/paymentService'
@@ -764,14 +856,19 @@ const {
 // Alias para compatibilidad: usar regularProducts en la vista de productos
 const products = regularProducts
 
-// Cargar categorías y productos desde el backend al montar el componente
+// Marcas desde el backend (elimina el listado hardcodeado)
+const { brands, loadBrands, resolveBrandName } = useBrands()
+
+// Cargar categorías, marcas y productos desde el backend al montar el componente
 onMounted(async () => {
-  console.log('🔄 Cargando categorías y productos al montar el componente...')
+  console.log('🔄 Cargando categorías, marcas y productos al montar el componente...')
   await loadCategories()
+  await loadBrands()
   await loadProducts()
   await loadShowcaseProducts()
   await loadPurchases()
   console.log('✅ Categorías cargadas:', categories.value)
+  console.log('✅ Marcas cargadas:', brands.value)
   console.log('✅ Productos cargados:', products.value)
   console.log('✅ Productos showcase cargados:', showcaseProducts.value)
 })
@@ -858,36 +955,47 @@ const loadPurchases = async () => {
 }
 
 // Formularios
+const emptyExtraData = (): ProductExtraData => ({
+  propiedad: '',
+  rin: '',
+  diseno: '',
+  ancho: 0,
+  diametro: 0,
+  profundidad: 0,
+  indiceCv: '',
+  lonas: 0,
+  subcategoria: '',
+  cargaSencilla: '',
+  cargaDual: '',
+})
+
 const productForm = ref({
   name: '',
   description: '',
-  price: 0,
-  originalPrice: 0,
+  brandId: '' as string,
+  codigo: '',
+  stock: 0,
+  precioIvaIncluido: 0,
+  precioPromocionalIvaIncluido: 0,
+  precioVenta: 0,
   images: [] as string[],
   category: '',
   status: 'available' as 'available' | 'out-of-stock' | 'coming-soon',
   colors: [] as string[],
-  tireMeasure: ''
+  tireMeasure: '',
+  extraData: emptyExtraData()
 })
 
 const visibleProductImages = computed(() =>
   productForm.value.images.filter((image) => image.trim().length > 0)
 )
 
-const brandOptions = [
-  'Michelin',
-  'Goodyear',
-  'Pirelli',
-  'Bridgestone',
-  'Continental',
-  'Hankook',
-  'Yokohama',
-  'Toyo',
-  'Kumho',
-  'Nexen',
-  'Sailun',
-  'Triangle'
-]
+const formDiscountPercent = computed(() => {
+  const promo = productForm.value.precioPromocionalIvaIncluido
+  const regular = productForm.value.precioIvaIncluido
+  if (!promo || promo <= 0 || promo >= regular) return 0
+  return Math.round(((regular - promo) / regular) * 100)
+})
 
 const extractRimLabel = (measure: string) => {
   const normalizedMeasure = measure.toUpperCase().replace(/\s+/g, '')
@@ -898,18 +1006,15 @@ const extractRimLabel = (measure: string) => {
 
 const detectedRimLabel = computed(() => extractRimLabel(productForm.value.tireMeasure))
 
-const getProductBrand = (product: Product) => product.description || 'Marca no especificada'
+const getProductBrand = (product: Product) =>
+  resolveBrandName(product.brandId, product.brandName) || 'Marca no especificada'
 
 const getProductMeasure = (product: Product) => product.colors?.[0] || 'Medida no especificada'
 
 const getProductRim = (product: Product) => {
+  if (product.extraData?.rin) return String(product.extraData.rin)
   const rimLabel = extractRimLabel(getProductMeasure(product))
   return rimLabel || '--'
-}
-
-const getDiscountPercent = (product: Product) => {
-  if (!product.originalPrice || product.originalPrice <= product.price) return 0
-  return Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
 }
 
 const categoryForm = ref<CreateCategoryRequest>({
@@ -932,11 +1037,11 @@ const visibleShowcaseImages = computed(() =>
 // Estado de guardado de showcase (evita clicks múltiples y sensación de "bloqueo")
 const isSavingShowcase = ref(false)
 
-// Validación rápida del formulario de novedad (precio no requerido - siempre será 0)
 const showcaseFormValid = computed(() => {
   return (
     showcaseForm.value.name.trim().length > 0 &&
     showcaseForm.value.description.trim().length > 0 &&
+    showcaseForm.value.price > 0 &&
     showcaseForm.value.images.some((image) => image.trim().length > 0) &&
     showcaseForm.value.category.trim().length > 0
   )
@@ -1125,13 +1230,18 @@ const editProduct = (product: Product) => {
   productForm.value = {
     name: product.name,
     description: product.description,
-    price: product.price,
-    originalPrice: product.originalPrice || 0,
+    brandId: product.brandId !== undefined && product.brandId !== null ? String(product.brandId) : '',
+    codigo: product.codigo || '',
+    stock: product.stock ?? 0,
+    precioIvaIncluido: product.precioIvaIncluido,
+    precioPromocionalIvaIncluido: product.precioPromocionalIvaIncluido || 0,
+    precioVenta: product.precioVenta || 0,
     images: product.images ? [...product.images] : [],
     category: product.category,
     status: product.status,
     colors: product.colors ? [...product.colors] : [],
-    tireMeasure: product.colors && product.colors.length > 0 ? product.colors[0] : ''
+    tireMeasure: product.colors && product.colors.length > 0 ? product.colors[0] : '',
+    extraData: { ...emptyExtraData(), ...(product.extraData || {}) }
   }
   productForm.value.images = product.images && product.images.length > 0 ? [...product.images] : ['']
   imagePreview.value = visibleProductImages.value[0] || ''
@@ -1186,7 +1296,7 @@ const editShowcaseProduct = (product: ShowcaseProduct) => {
   showcaseForm.value = {
     name: product.name,
     description: product.description,
-    price: 5000, // Siempre 0 para novedades
+    price: product.price,
     images: [product.image],
     category: product.category
   }
@@ -1214,9 +1324,6 @@ const saveShowcaseProduct = async () => {
   }
   try {
     isSavingShowcase.value = true
-
-    // Asegurar que el precio siempre sea 0 para novedades
-    showcaseForm.value.price = 5000
 
     const cleanedImages = showcaseForm.value.images.map((image) => image.trim()).filter((image) => image.length > 0)
     if (cleanedImages.length === 0) {
@@ -1269,9 +1376,12 @@ const closeShowcaseForm = () => {
 // Computed para validación de formulario
 const isFormValid = computed(() => {
   return productForm.value.name.trim() !== '' &&
-         productForm.value.price > 0 &&
-         productForm.value.category !== '' &&
          productForm.value.description.trim() !== '' &&
+         productForm.value.brandId !== '' &&
+         productForm.value.codigo.trim() !== '' &&
+         productForm.value.stock >= 0 &&
+         productForm.value.precioIvaIncluido > 0 &&
+         productForm.value.category !== '' &&
          productForm.value.tireMeasure.trim() !== ''
 })
 
@@ -1372,15 +1482,37 @@ const setPrimaryShowcaseImageByVisibleIndex = (visibleIndex: number) => {
 const saveProduct = () => {
   const cleanedImages = productForm.value.images.map((image) => image.trim()).filter((image) => image.length > 0)
   const cleanedMeasure = productForm.value.tireMeasure.trim()
+  const ed = productForm.value.extraData
   const payload = {
     name: productForm.value.name.trim(),
     description: productForm.value.description.trim(),
-    price: productForm.value.price,
-    originalPrice: productForm.value.originalPrice,
+    brandId: parseInt(productForm.value.brandId),
+    codigo: productForm.value.codigo.trim(),
+    stock: productForm.value.stock,
+    precioIvaIncluido: productForm.value.precioIvaIncluido,
+    precioPromocionalIvaIncluido:
+      productForm.value.precioPromocionalIvaIncluido > 0
+        ? productForm.value.precioPromocionalIvaIncluido
+        : undefined,
+    precioVenta: productForm.value.precioVenta > 0 ? productForm.value.precioVenta : undefined,
     images: cleanedImages,
     category: productForm.value.category,
     status: productForm.value.status,
-    colors: cleanedMeasure ? [cleanedMeasure] : []
+    colors: cleanedMeasure ? [cleanedMeasure] : [],
+    tireMeasure: cleanedMeasure || undefined,
+    extraData: {
+      propiedad: ed.propiedad?.trim() || undefined,
+      rin: ed.rin?.trim() || undefined,
+      diseno: ed.diseno?.trim() || undefined,
+      ancho: Number(ed.ancho) || 0,
+      diametro: Number(ed.diametro) || 0,
+      profundidad: Number(ed.profundidad) || 0,
+      indiceCv: ed.indiceCv?.trim() || undefined,
+      lonas: Number(ed.lonas) || 0,
+      subcategoria: ed.subcategoria?.trim() || undefined,
+      cargaSencilla: ed.cargaSencilla?.trim() || undefined,
+      cargaDual: typeof ed.cargaDual === 'string' && ed.cargaDual.trim() ? ed.cargaDual.trim() : null
+    }
   }
 
   if (editingProduct.value) {
@@ -1419,13 +1551,18 @@ const closeProductForm = () => {
   productForm.value = {
     name: '',
     description: '',
-    price: 0,
-    originalPrice: 0,
+    brandId: '',
+    codigo: '',
+    stock: 0,
+    precioIvaIncluido: 0,
+    precioPromocionalIvaIncluido: 0,
+    precioVenta: 0,
     images: [''],
     category: '',
     status: 'available',
     colors: [],
-    tireMeasure: ''
+    tireMeasure: '',
+    extraData: emptyExtraData()
   }
 }
 

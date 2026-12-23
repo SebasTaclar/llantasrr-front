@@ -15,7 +15,7 @@
           @click="showProductDetail(product)"
         >
           <div class="showcase-card-image">
-            <img :src="product.image" :alt="product.name" />
+            <img :src="productImageSrc(product.image)" :alt="product.name" @error="onProductImageError" />
           </div>
 
           <div class="showcase-card-overlay">
@@ -38,7 +38,7 @@
           <div class="modal-visual">
             <span class="modal-badge">Novedad destacada</span>
             <div class="modal-image">
-              <img :src="selectedProduct?.image" :alt="selectedProduct?.name" />
+              <img :src="productImageSrc(selectedProduct?.image)" :alt="selectedProduct?.name" @error="onProductImageError" />
             </div>
           </div>
 
@@ -63,6 +63,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import { useProducts } from '@/composables/useProducts'
+import { isTireProduct } from '@/types/ProductType'
+import { productImageSrc, onProductImageError } from '@/utils/imageFallback'
 
 // Usar el composable de productos para novedades
 const { showcaseProducts, getCategoryById, loadShowcaseProducts } = useProducts()
@@ -87,7 +89,11 @@ onMounted(async () => {
 const showcaseCards = computed(() => {
   return showcaseProducts.value
     .slice()
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .sort((a, b) => {
+      const aTire = isTireProduct(a) ? 0 : 1
+      const bTire = isTireProduct(b) ? 0 : 1
+      return aTire - bTire || b.createdAt.getTime() - a.createdAt.getTime()
+    })
     .map(product => ({
       id: parseInt(product.id),
       name: product.name,

@@ -34,8 +34,14 @@ export interface ProductPaymentItem {
 }
 
 export interface ProductPaymentResponse {
-  message: string
-  purchase: {
+  // Nuevo contrato (funcCreatePayment)
+  purchaseId?: number | string
+  paymentUrl?: string
+  totalAmount?: number
+  items?: ProductPaymentItem[]
+  message?: string
+  // Formato legacy (por compatibilidad)
+  purchase?: {
     id: number
     totalAmount: number
     currency: string
@@ -43,7 +49,7 @@ export interface ProductPaymentResponse {
     orderStatus: string
     items: ProductPaymentItem[]
   }
-  payment: {
+  payment?: {
     wompiTransactionId: string
     paymentUrl: string
     provider: string

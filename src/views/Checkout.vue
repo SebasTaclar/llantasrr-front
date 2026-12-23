@@ -22,9 +22,10 @@
               class="cart-item"
             >
               <img
-                :src="item.image"
+                :src="productImageSrc(item.image)"
                 :alt="item.name"
                 class="item-image"
+                @error="onProductImageError"
               >
               <div class="item-details">
                 <h3>{{ item.name }}</h3>
@@ -47,7 +48,7 @@
             </div>
             <div class="total-row">
               <span>Envío:</span>
-              <span>{{ deliveryMethod === 'delivery' ? '$15,000' : 'Gratis' }}</span>
+              <span>Gratis</span>
             </div>
             <div class="total-row total-final">
               <span>Total:</span>
@@ -165,7 +166,7 @@
                     <span class="option-icon">🚚</span>
                     <span class="option-title">Envío a domicilio</span>
                   </div>
-                  <span class="option-price">$15,000</span>
+                  <span class="option-price">Gratis</span>
                 </div>
               </label>
 
@@ -273,6 +274,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCart } from '@/composables/useCart'
+import { productImageSrc, onProductImageError } from '@/utils/imageFallback'
 import { paymentService } from '@/services/api/paymentService'
 import type { CreateProductPaymentRequest } from '@/services/api/paymentService'
 
@@ -329,11 +331,8 @@ onUnmounted(() => {
   window.removeEventListener('focus', handleWindowFocus)
 })
 
-// Total final (incluye envío si aplica)
-const finalTotal = computed(() => {
-  const shipping = deliveryMethod.value === 'delivery' ? 15000 : 0
-  return totalPrice.value + shipping
-})
+// Total final (el backend calcula el total a partir de los productos del carrito)
+const finalTotal = computed(() => totalPrice.value)
 
 // Validación
 const validateForm = (): boolean => {
@@ -454,8 +453,12 @@ const confirmOrder = async () => {
     console.log('📥 response.data:', response.data)
 
     if (response.success && response.data) {
-      // Redirigir a la URL de pago de Wompi
-      const paymentUrl = response.data.payment.paymentUrl
+      // Nuevo contrato: { purchaseId, paymentUrl, totalAmount, items }
+      // Formato legacy: { purchase: { id }, payment: { paymentUrl } }
+      const data = response.data
+      const paymentUrl = data.paymentUrl || data.payment?.paymentUrl
+      const purchaseId = data.purchaseId ?? data.purchase?.id
+
       console.log('💳 URL de pago obtenida:', paymentUrl)
       console.log('💳 Tipo de paymentUrl:', typeof paymentUrl)
       console.log('💳 paymentUrl válida:', !!paymentUrl)
@@ -465,8 +468,10 @@ const confirmOrder = async () => {
       }
 
       // Guardar info de la compra antes de redirigir
-      sessionStorage.setItem('pendingPurchaseId', response.data.purchase.id.toString())
-      console.log('💾 Purchase ID guardado:', response.data.purchase.id)
+      if (purchaseId !== undefined && purchaseId !== null) {
+        sessionStorage.setItem('pendingPurchaseId', purchaseId.toString())
+        console.log('💾 Purchase ID guardado:', purchaseId)
+      }
 
       // Limpiar carrito
       clearCart()

@@ -35,12 +35,15 @@
               <template v-if="activeModal.slug === 'compra-llantas'">
                 <p class="modal-note">Elige una categoría y encuentra todo lo que necesitas.</p>
                 <div class="modal-filters">
-                  <RouterLink to="/automovil" class="modal-filter-btn">Automóvil</RouterLink>
-                  <RouterLink to="/moto" class="modal-filter-btn">Moto</RouterLink>
-                  <RouterLink to="/carro" class="modal-filter-btn">Camioneta</RouterLink>
-                  <RouterLink to="/maintenance" class="modal-filter-btn">Camión / Bus</RouterLink>
-                  <RouterLink to="/maintenance" class="modal-filter-btn">Agrícola</RouterLink>
-                  <RouterLink to="/maintenance" class="modal-filter-btn">Montacarga</RouterLink>
+                  <RouterLink
+                    v-for="category in categoriesWithProducts"
+                    :key="category.id"
+                    :to="{ path: '/buscar', query: { categoryId: category.id } }"
+                    class="modal-filter-btn"
+                    @click="closeModal"
+                  >
+                    {{ category.name }}
+                  </RouterLink>
                 </div>
               </template>
 
@@ -62,8 +65,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useCategories } from '@/composables/useCategories'
 
 type ServiceItem = {
   title: string
@@ -99,8 +103,10 @@ const services: ServiceItem[] = [
   }
 ]
 
-const motoCategories = ['Ciudad', 'Doble propósito', 'Alto cilindraje', 'Trabajo']
-const carroCategories = ['Automóvil', 'Camioneta / SUV', 'Deportivo', 'Todo terreno']
+const { categoriesWithProducts, loadCatalog } = useCategories()
+onMounted(() => {
+  loadCatalog()
+})
 
 const activeModal = ref<ServiceItem | null>(null)
 

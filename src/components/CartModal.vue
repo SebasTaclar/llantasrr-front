@@ -18,7 +18,7 @@
 
         <div v-else class="cart-items">
           <div v-for="item in cartItems" :key="item.id + (item.selectedColor || '')" class="cart-item">
-            <img :src="item.image" :alt="item.name" />
+            <img :src="productImageSrc(item.image)" :alt="item.name" @error="onProductImageError" />
             <div class="item-details">
               <h4>{{ item.name }}</h4>
               <span class="item-category">{{ item.category }}</span>
@@ -61,6 +61,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useCart } from '@/composables/useCart'
+import { productImageSrc, onProductImageError } from '@/utils/imageFallback'
 
 const router = useRouter()
 const {

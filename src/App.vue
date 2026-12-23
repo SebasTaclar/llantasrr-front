@@ -80,13 +80,16 @@
       <!-- Barra de categorías (ubicada en header) -->
       <div class="categorybar">
         <div class="nav-menu">
-          <RouterLink to="/automovil" class="nav-link">Automóvil</RouterLink>
-          <RouterLink to="/maintenance" class="nav-link">Camioneta / SUV</RouterLink>
-          <RouterLink to="/maintenance" class="nav-link">Camión / Bus</RouterLink>
-          <RouterLink to="/maintenance" class="nav-link">Moto</RouterLink>
-          <RouterLink to="/maintenance" class="nav-link">Agrícola</RouterLink>
-          <RouterLink to="/maintenance" class="nav-link">Montacarga</RouterLink>
-          <RouterLink to="/" class="nav-link offers" @click.prevent="goToPromotions">OFERTAS</RouterLink>
+          <RouterLink
+            v-for="category in categoriesWithProducts"
+            :key="category.id"
+            :to="{ path: '/buscar', query: { categoryId: category.id } }"
+            class="nav-link"
+            @click="closeMobileMenu"
+          >
+            {{ category.name }}
+          </RouterLink>
+          <RouterLink to="/promociones" class="nav-link offers" @click="closeMobileMenu">OFERTAS</RouterLink>
         </div>
       </div>
 
@@ -108,13 +111,16 @@
           <div class="mobile-categories">
             <h4 class="mobile-categories-title">Categorías</h4>
             <div class="mobile-categories-list">
-              <RouterLink to="/automovil" class="mobile-link" @click="closeMobileMenu">Automóvil</RouterLink>
-              <RouterLink to="/maintenance" class="mobile-link" @click="closeMobileMenu">Camioneta / SUV</RouterLink>
-              <RouterLink to="/maintenance" class="mobile-link" @click="closeMobileMenu">Camión / Bus</RouterLink>
-              <RouterLink to="/maintenance" class="mobile-link" @click="closeMobileMenu">Moto</RouterLink>
-              <RouterLink to="/maintenance" class="mobile-link" @click="closeMobileMenu">Agrícola</RouterLink>
-              <RouterLink to="/maintenance" class="mobile-link" @click="closeMobileMenu">Montacarga</RouterLink>
-              <RouterLink to="/" class="mobile-link offers" @click.prevent="() => { closeMobileMenu(); goToPromotions(); }">OFERTAS</RouterLink>
+              <RouterLink
+                v-for="category in categoriesWithProducts"
+                :key="category.id"
+                :to="{ path: '/buscar', query: { categoryId: category.id } }"
+                class="mobile-link"
+                @click="closeMobileMenu"
+              >
+                {{ category.name }}
+              </RouterLink>
+              <RouterLink to="/promociones" class="mobile-link offers" @click="closeMobileMenu">OFERTAS</RouterLink>
             </div>
           </div>
 
@@ -150,6 +156,7 @@ import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { authService } from '@/services/api';
 import { onMounted, ref, watch, computed } from 'vue';
 import { useCart } from '@/composables/useCart'
+import { useCategories } from '@/composables/useCategories'
 import router from './router';
 import SocialFloating from '@/components/SocialFloating.vue';
 import CartModal from '@/components/CartModal.vue'
@@ -161,114 +168,14 @@ const searchQuery = ref('');
 const isMobileSearchOpen = ref(false);
 const mobileSearchInputRef = ref<HTMLInputElement | null>(null);
 
-// Buscar: si estamos en home, buscar en la página; si no, navegar a /buscar
-const hiddenProductStoreMap: Map<Element, string> = new Map()
-
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-const clearHighlights = () => {
-  const marks = Array.from(document.querySelectorAll('mark.app-search-mark'))
-  marks.forEach((m) => {
-    const parent = m.parentNode
-    if (!parent) return
-    parent.replaceChild(document.createTextNode(m.textContent || ''), m)
-    parent.normalize()
-  })
-}
-
-const hideProductStores = () => {
-  document.querySelectorAll('.product-store').forEach((el) => {
-    if (!hiddenProductStoreMap.has(el)) hiddenProductStoreMap.set(el, (el as HTMLElement).style.display || '')
-    ;(el as HTMLElement).style.display = 'none'
-  })
-}
-
-const restoreProductStores = () => {
-  hiddenProductStoreMap.forEach((orig, el) => {
-    ;(el as HTMLElement).style.display = orig
-  })
-  hiddenProductStoreMap.clear()
-}
-
-const performInPageSearch = (q: string) => {
-  try {
-    clearHighlights()
-    hideProductStores()
-
-    if (!q) return
-    const re = new RegExp(escapeRegExp(q), 'gi')
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null)
-    const nodes: Text[] = []
-    let n = walker.nextNode() as Text | null
-    while (n) {
-      nodes.push(n)
-      n = walker.nextNode() as Text | null
-    }
-
-    let firstMark: HTMLElement | null = null
-    nodes.forEach((textNode) => {
-      const parent = textNode.parentElement
-      if (!parent) return
-      const tag = parent.tagName.toLowerCase()
-      if (['script', 'style', 'noscript', 'textarea', 'input'].includes(tag)) return
-      const text = textNode.nodeValue || ''
-      if (!re.test(text)) return
-
-      // reconstruir con marks
-      re.lastIndex = 0
-      const frag = document.createDocumentFragment()
-      let lastIndex = 0
-      let m: RegExpExecArray | null
-      while ((m = re.exec(text)) !== null) {
-        const before = text.substring(lastIndex, m.index)
-        if (before) frag.appendChild(document.createTextNode(before))
-        const mark = document.createElement('mark')
-        mark.className = 'app-search-mark'
-        mark.textContent = m[0]
-        frag.appendChild(mark)
-        if (!firstMark) firstMark = mark
-        lastIndex = m.index + m[0].length
-      }
-      const after = text.substring(lastIndex)
-      if (after) frag.appendChild(document.createTextNode(after))
-      parent.replaceChild(frag, textNode)
-    })
-
-    if (firstMark) {
-      try {
-        (firstMark as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' })
-      } catch {
-        // ignore
-      }
-    }
-  } catch (err) {
-    console.error('[App] error performInPageSearch', err)
-  }
-}
-
-const closeInPageSearch = () => {
-  clearHighlights()
-  restoreProductStores()
-}
-
 const submitSearch = () => {
   const q = (searchQuery.value || '').trim()
-  if (!q) {
-    // vaciar búsqueda: quitar highlights y navegar a /buscar vacío
-    closeInPageSearch()
-    router.push({ path: '/buscar' })
-    return
-  }
-
-  if (currentRoute.path === '/') {
-    performInPageSearch(q)
-    searchQuery.value = ''
-  } else {
-    // en otras páginas mantenemos comportamiento anterior
-    router.push({ path: '/buscar', query: { q } })
-    searchQuery.value = ''
-  }
+  searchQuery.value = ''
+  router.push({ path: '/buscar', query: q ? { q } : {} })
 }
+
+// Categorías con productos desde el backend
+const { categoriesWithProducts, loadCatalog } = useCategories()
 
 // Carrito
 const { totalItems, toggleCart } = useCart()
@@ -323,20 +230,6 @@ const goHome = () => {
   }
 }; */
 
-// Función para hacer scroll a la sección de contacto
-const scrollToContact = () => {
-  const contactSection = document.querySelector('.contact-section');
-  if (contactSection) {
-    contactSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } else {
-    // Si no existe, navegar a home y hacer pequeño delay para el scroll
-    router.push('/').then(() => setTimeout(() => {
-      const el = document.querySelector('.contact-section')
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 400))
-  }
-}
-
 const openWhatsapp = () => {
   const text = 'Hola! Necesito asesoría para elegir una llanta.'
   // Usar el número principal +57 313 893 6332
@@ -357,27 +250,6 @@ const closeMobileSearch = () => {
 const mobileSubmit = () => {
   submitSearch()
   closeMobileSearch()
-}
-
-// Ir a la sección de promociones en la home
-const goToPromotions = () => {
-  closeMobileMenu();
-
-  const scrollToPromos = () => {
-    const el = document.querySelector('.promotions') as HTMLElement | null;
-    if (el) {
-      // ajustar por altura del header fijo
-      const navH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--navbar-height')) || 76;
-      const top = el.getBoundingClientRect().top + window.pageYOffset - navH - 8;
-      window.scrollTo({ top, behavior: 'smooth' });
-    }
-  };
-
-  if (currentRoute.path === '/') {
-    setTimeout(scrollToPromos, 80);
-  } else {
-    router.push({ path: '/' }).then(() => setTimeout(scrollToPromos, 140));
-  }
 }
 
 const checkAuthStatus = () => {
@@ -405,6 +277,7 @@ const handleMobileLogout = () => {
 
 onMounted(() => {
   checkAuthStatus();
+  loadCatalog();
 });
 
 const route = useRoute();

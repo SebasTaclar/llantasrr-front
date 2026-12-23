@@ -85,23 +85,24 @@
           <article v-for="product in filteredProducts" :key="product.id" class="product-card">
             <div class="product-media">
               <img
-                :src="product.images[0] || fallbackImage"
+                :src="productImageSrc(product.images[0])"
                 :alt="product.name"
                 loading="lazy"
                 decoding="async"
+                @error="onProductImageError"
               />
               <span :class="['status-badge', getStatusClass(product.status)]">
                 {{ getStatusText(product.status) }}
               </span>
-              <span v-if="product.originalPrice && product.originalPrice > product.price" class="discount-badge">
-                -{{ discountPercent(product) }}%
+              <span v-if="descuentoPercent(product) > 0" class="discount-badge">
+                -{{ descuentoPercent(product) }}%
               </span>
             </div>
 
             <div class="product-body">
               <p class="product-category">Automóvil</p>
               <h3>{{ product.name }}</h3>
-              <p class="product-brand">{{ product.description || 'Marca no especificada' }}</p>
+              <p class="product-brand">{{ getProductBrand(product) }}</p>
 
               <div class="tech-row">
                 <div class="tech-item">
@@ -118,9 +119,9 @@
               </div>
 
               <div class="price-block price-block-centered">
-                <span class="current-price">${{ formatPrice(product.price) }} COP</span>
-                <span v-if="product.originalPrice && product.originalPrice > product.price" class="original-price">
-                  ${{ formatPrice(product.originalPrice) }} COP
+                <span class="current-price">${{ formatPrice(precioActual(product)) }} COP</span>
+                <span v-if="precioAnterior(product)" class="original-price">
+                  ${{ formatPrice(precioAnterior(product)!) }} COP
                 </span>
               </div>
 
@@ -153,11 +154,18 @@
 import { computed, onMounted, ref } from 'vue'
 import { useCart } from '@/composables/useCart'
 import { useProducts, type Product as StoreProduct } from '@/composables/useProducts'
+import { useBrands } from '@/composables/useBrands'
+import { precioActual, precioAnterior, descuentoPercent, sortTiresFirst } from '@/types/ProductType'
+import { productImageSrc, onProductImageError } from '@/utils/imageFallback'
 
 defineOptions({ name: 'AutomovilPage' })
 
 const { addToCart } = useCart()
 const { availableProducts, categories, getCategoryById, loadProducts, loadCategories } = useProducts()
+const { loadBrands, resolveBrandName } = useBrands()
+
+const getProductBrand = (product: StoreProduct) =>
+  resolveBrandName(product.brandId, product.brandName) || 'Marca no especificada'
 
 const searchTerm = ref('')
 const selectedSort = ref<'destacados' | 'nuevos' | 'precio-asc' | 'precio-desc'>('destacados')
@@ -190,7 +198,7 @@ const automotiveProducts = computed(() => {
     id: '0',
     name: '',
     description: '',
-    price: 0,
+    precioIvaIncluido: 0,
     images: [],
     category: category.id,
     status: 'available',
@@ -233,20 +241,22 @@ const filteredProducts = computed(() => {
     ].some((field) => normalize(field).includes(term))
 
     if (!matchesText) return false
-    if (!matchesPriceRange(product.price)) return false
-    if (selectedBrand.value && (product.description || '') !== selectedBrand.value) return false
+    if (!matchesPriceRange(precioActual(product))) return false
+    if (selectedBrand.value && getProductBrand(product) !== selectedBrand.value) return false
     if (selectedMeasure.value && getTireMeasure(product) !== selectedMeasure.value) return false
     if (selectedRim.value && getTireRim(product) !== selectedRim.value) return false
 
     return true
   })
 
+  items = sortTiresFirst(items)
+
   switch (selectedSort.value) {
     case 'precio-asc':
-      items = [...items].sort((a, b) => a.price - b.price)
+      items = [...items].sort((a, b) => precioActual(a) - precioActual(b))
       break
     case 'precio-desc':
-      items = [...items].sort((a, b) => b.price - a.price)
+      items = [...items].sort((a, b) => precioActual(b) - precioActual(a))
       break
     case 'nuevos':
       items = [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -263,9 +273,6 @@ const filteredProducts = computed(() => {
   return items
 })
 
-const heroProduct = computed(() => filteredProducts.value[0] || automotiveProducts.value[0])
-const heroImage = computed(() => heroProduct.value?.images?.[0] || fallbackImage)
-
 const formatPrice = (value: number) => value.toLocaleString('es-CO')
 
 const getTireMeasure = (product: StoreProduct) => {
@@ -273,6 +280,7 @@ const getTireMeasure = (product: StoreProduct) => {
 }
 
 const getTireRim = (product: StoreProduct) => {
+  if (product.extraData?.rin) return String(product.extraData.rin)
   const measure = getTireMeasure(product)
   const normalizedMeasure = measure.toUpperCase().replace(/\s+/g, '')
   const match = normalizedMeasure.match(/R(\d{2,3})/)
@@ -297,11 +305,6 @@ const getStatusClass = (status: string) => {
   return map[status] || 'available'
 }
 
-const discountPercent = (product: StoreProduct) => {
-  if (!product.originalPrice || product.originalPrice <= product.price) return 0
-  return Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
-}
-
 const clearFilters = () => {
   searchTerm.value = ''
   selectedSort.value = 'destacados'
@@ -314,7 +317,8 @@ const clearFilters = () => {
 const brandOptions = computed(() => {
   const set = new Set<string>()
   availableProducts.value.forEach((p) => {
-    if (p.description) set.add(p.description)
+    const name = getProductBrand(p)
+    if (name && name !== 'Marca no especificada') set.add(name)
   })
   return Array.from(set).sort()
 })
@@ -342,12 +346,12 @@ const handleAddToCart = (product: StoreProduct) => {
     {
       id: product.id,
       name: product.name,
-      price: product.price,
+      price: precioActual(product),
       image: product.images[0] || fallbackImage,
       category: getCategoryById(product.category)?.name || 'Automóvil',
       description: product.description,
       inStock: product.status === 'available',
-      originalPrice: product.originalPrice,
+      originalPrice: precioAnterior(product),
     },
     1
   )
@@ -355,6 +359,7 @@ const handleAddToCart = (product: StoreProduct) => {
 
 onMounted(async () => {
   await loadCategories()
+  await loadBrands()
   await loadProducts()
 })
 </script>

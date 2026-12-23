@@ -28,7 +28,7 @@
 
 
     <section class="section">
-      <PromotionsRR />
+      <PromotionsRR :preview="true" :preview-limit="6" />
     </section>
 
     <section class="section">
@@ -58,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
+import { ref, defineAsyncComponent } from 'vue'
 import LlantasHero from '@/components/LlantasHero.vue'
 import BrandsCarousel from '@/components/BrandsCarousel.vue'
 import CategorySection from '@/components/CategorySection.vue'

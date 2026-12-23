@@ -7,7 +7,7 @@
           Nuestra Tienda
         </h2>
         <p class="store-subtitle">
-          Descubre nuestros productos Apple originales con garantía oficial
+          Explora nuestro catálogo de llantas y encuentra la medida ideal para tu vehículo
         </p>
       </div>
 
@@ -34,11 +34,11 @@
       <div class="category-filters">
         <button
           v-for="category in categoryOptions"
-          :key="category"
-          @click="selectedCategory = category"
-          :class="['filter-btn', { 'active': selectedCategory === category }]"
+          :key="category.id"
+          @click="selectedCategory = category.id"
+          :class="['filter-btn', { 'active': selectedCategory === category.id }]"
         >
-          {{ category }}
+          {{ category.name }}
         </button>
       </div>
 
@@ -51,13 +51,19 @@
           @click="openProductModal(product)"
         >
           <!-- Categoría encima de la imagen -->
-          <span class="product-category-top">{{ product.category }}</span>
+          <span class="product-category-top">{{ product.categoryName || 'Sin categoría' }}</span>
 
           <!-- Imagen del producto -->
           <div class="product-image">
-            <img :src="product.images[0]" :alt="product.name" loading="lazy" decoding="async" />
-            <div v-if="product.originalPrice" class="discount-badge">
-              -{{ Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100) }}%
+            <img
+              :src="productImageSrc(product.images[0])"
+              :alt="product.name"
+              loading="lazy"
+              decoding="async"
+              @error="onProductImageError"
+            />
+            <div v-if="descuentoPercent(product) > 0" class="discount-badge">
+              -{{ descuentoPercent(product) }}%
             </div>
             <div v-if="!product.inStock" class="out-of-stock-overlay">
               <span>Agotado</span>
@@ -86,9 +92,9 @@
 
             <!-- Precios -->
             <div class="price-section">
-              <span class="current-price">${{ product.price.toLocaleString() }}</span>
-              <span v-if="product.originalPrice" class="original-price">
-                ${{ product.originalPrice.toLocaleString() }}
+              <span class="current-price">${{ precioActual(product).toLocaleString() }}</span>
+              <span v-if="precioAnterior(product)" class="original-price">
+                ${{ precioAnterior(product)!.toLocaleString() }}
               </span>
             </div>
           </div>
@@ -101,6 +107,18 @@
           </div>
           <div class="cart-tooltip">Ver carrito de compras</div>
         </div>
+      </div>
+
+      <div v-if="filteredProducts.length === 0" class="store-empty">
+        <p>No hay productos disponibles para esta selección.</p>
+        <button
+          v-if="selectedCategory || searchTokens.length"
+          type="button"
+          class="filter-btn"
+          @click="selectedCategory = ''; searchTerm = ''; brandFilter = ''; modelFilter = ''; sizeFilter = ''"
+        >
+          Ver todos los productos
+        </button>
       </div>
 
       <!-- Usamos el modal global `CartModal.vue` incluido en App.vue -->
@@ -120,9 +138,10 @@
               <img
                 v-for="(image, index) in selectedProduct?.images"
                 :key="index"
-                :src="image"
+                :src="productImageSrc(image)"
                 :alt="`${selectedProduct?.name} - ${index + 1}`"
                 :class="{ active: selectedImageIndex === index }"
+                @error="onProductImageError"
                 @click="selectedImageIndex = index"
                 loading="lazy"
                 decoding="async"
@@ -141,15 +160,15 @@
           <div class="modal-info">
             <h2 class="modal-title">{{ selectedProduct?.name }}</h2>
             <div class="modal-category">
-              {{ selectedProduct?.category }}
+              {{ selectedProduct?.categoryName || 'Sin categoría' }}
             </div>
             <p class="modal-description">
               {{ selectedProduct?.description }}
             </p>
 
             <div class="modal-price">
-              <span class="modal-current-price">${{ selectedProduct?.price?.toLocaleString() }}</span>
-              <span v-if="selectedProduct?.originalPrice" class="modal-original-price">${{ selectedProduct?.originalPrice?.toLocaleString() }}</span>
+              <span class="modal-current-price">${{ selectedProduct ? precioActual(selectedProduct).toLocaleString() : '' }}</span>
+              <span v-if="selectedProduct && precioAnterior(selectedProduct)" class="modal-original-price">${{ precioAnterior(selectedProduct)!.toLocaleString() }}</span>
             </div>
 
             <div v-if="selectedProduct?.colors && selectedProduct.colors.length > 0" class="modal-colors">
@@ -542,26 +561,20 @@
 }
 </style><script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useCart } from '@/composables/useCart'
 import { useProducts, type Product as ProductType } from '@/composables/useProducts'
+import { useBrands } from '@/composables/useBrands'
+import { precioActual, precioAnterior, descuentoPercent, isTireProduct } from '@/types/ProductType'
+import { productImageSrc, onProductImageError } from '@/utils/imageFallback'
 
-// Router
-const router = useRouter()
 const route = useRoute()
 
 // Usar el composable del carrito
 const {
-  cartItems,
-  isCartOpen,
   totalItems,
-  totalPrice,
   addToCart,
-  removeFromCart,
-  updateQuantity,
-  clearCart,
-  toggleCart,
-  closeCart
+  toggleCart
 } = useCart()
 
 // Usar el composable de productos
@@ -573,83 +586,66 @@ const {
   loadCategories
 } = useProducts()
 
+const { loadBrands, resolveBrandName } = useBrands()
+
 // Estado local (declarado antes de hooks que lo usan)
-const selectedCategory = ref('Todos')
-// Término de búsqueda libre
+const selectedCategory = ref('')
 const searchTerm = ref('')
+const brandFilter = ref('')
+const modelFilter = ref('')
+const sizeFilter = ref('')
 
-// Cargar productos y categorías al montar el componente
+const normalizeName = (value: string) =>
+  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+const resolveCategoryQuery = (value: string): string => {
+  const normalized = normalizeName(value)
+  const byId = categories.value.find((c) => c.id === value)
+  if (byId) return byId.id
+  const byName = categories.value.find((c) => normalizeName(c.name) === normalized)
+  if (byName) return byName.id
+  const partial = categories.value.find((c) => normalizeName(c.name).includes(normalized))
+  return partial?.id || ''
+}
+
+const applyRouteQuery = (q: Record<string, unknown>) => {
+  searchTerm.value = q.q ? String(q.q) : ''
+  brandFilter.value = q.brand ? String(q.brand) : ''
+  modelFilter.value = q.model ? String(q.model) : ''
+  sizeFilter.value = q.size ? String(q.size) : ''
+
+  selectedCategory.value = ''
+  if (q.categoryId) {
+    selectedCategory.value = resolveCategoryQuery(String(q.categoryId))
+  } else if (q.category) {
+    selectedCategory.value = resolveCategoryQuery(String(q.category))
+  } else if (q.vehicle) {
+    selectedCategory.value = resolveCategoryQuery(String(q.vehicle))
+  }
+}
+
+// Cargar productos, categorías y marcas al montar el componente
 onMounted(async () => {
-  console.log('🏪 [ProductStore] onMounted - Iniciando carga...')
-  console.log('🏪 [ProductStore] availableProducts ANTES de cargar:', availableProducts.value.length)
-
   try {
-    await loadCategories()
-    console.log('🏪 [ProductStore] Categorías cargadas:', categories.value.length)
-
-    await loadProducts()
-    console.log('🏪 [ProductStore] loadProducts ejecutado')
-    console.log('🏪 [ProductStore] availableProducts DESPUÉS de cargar:', availableProducts.value.length)
-    console.log('🏪 [ProductStore] availableProducts:', availableProducts.value)
+    await Promise.all([loadCategories(), loadBrands(), loadProducts()])
   } catch (err) {
     console.error('[ProductStore] Error al cargar categorías/productos:', err)
   }
-
-  // Si la ruta contiene query params de búsqueda, inicializar filtros
-  try {
-    const q = route.query
-    // Priorizar parámetro `q` (búsqueda libre). Si existe, usarlo tal cual.
-    if (q.q) {
-      searchTerm.value = String(q.q)
-    } else {
-      const parts: string[] = []
-      if (q.brand) parts.push(String(q.brand))
-      if (q.model) parts.push(String(q.model))
-      if (q.size) parts.push(String(q.size))
-      if (parts.length) searchTerm.value = parts.join(' ')
-    }
-
-    if (q.vehicle) {
-      const v = String(q.vehicle).toLowerCase()
-      if (v === 'moto') selectedCategory.value = 'Moto'
-      if (v === 'carro') selectedCategory.value = 'Carro'
-    }
-    if (q.category) {
-      selectedCategory.value = String(q.category)
-    }
-  } catch (e) {
-    console.warn('[ProductStore] no fue posible inicializar filtros desde route.query', e)
-  }
+  applyRouteQuery(route.query)
 })
 
 // Observar cambios en la query de la ruta para actualizar filtros dinámicamente
 watch(
   () => route.query,
-  (q) => {
-      // Si viene un `q` simple, usarlo directamente
-      if (q.q) {
-        searchTerm.value = String(q.q)
-      } else {
-        const parts: string[] = []
-        if (q.brand) parts.push(String(q.brand))
-        if (q.model) parts.push(String(q.model))
-        if (q.size) parts.push(String(q.size))
-        searchTerm.value = parts.join(' ')
-
-        if (q.vehicle) {
-          const v = String(q.vehicle).toLowerCase()
-          if (v === 'moto') selectedCategory.value = 'Moto'
-          else if (v === 'carro') selectedCategory.value = 'Carro'
-          else selectedCategory.value = 'Todos'
-        }
-
-        if (q.category) {
-          selectedCategory.value = String(q.category)
-        }
-      }
-  },
+  (q) => applyRouteQuery(q),
   { immediate: true }
 )
+
+watch(categories, () => {
+  if (route.query.categoryId || route.query.category || route.query.vehicle) {
+    applyRouteQuery(route.query)
+  }
+})
 
 // Watcher para debug: observar cambios en productos
 watch(availableProducts, (newProducts) => {
@@ -672,13 +668,14 @@ const shouldShowReadMore = (description: string) => {
   return description.length > 150
 }
 
-// Computada para mapear el producto con inStock e image (para compatibilidad con useCart)
+// Computada para mapear el producto con inStock, image y price (para compatibilidad con useCart)
 const mappedSelectedProduct = computed(() => {
   if (!selectedProduct.value) return null
   return {
     ...selectedProduct.value,
     inStock: selectedProduct.value.status === 'available',
-    image: selectedProduct.value.images[0] // Usar la primera imagen para el carrito
+    image: selectedProduct.value.images[0], // Usar la primera imagen para el carrito
+    price: precioActual(selectedProduct.value) // Precio vigente (promocional si existe)
   }
 })
 
@@ -695,12 +692,6 @@ const closeModal = () => {
   showModal.value = false
   selectedProduct.value = null
   modalSelectedColor.value = ''
-}
-
-// Función para ir al checkout
-const goToCheckout = () => {
-  closeCart()
-  router.push('/checkout')
 }
 
 // Función para agregar al carrito desde el modal
@@ -744,59 +735,74 @@ const getStatusClass = (status: string) => {
   }
 }
 
-// Categorías disponibles para filtrado
-const categoryOptions = computed(() => {
-  const categoryNames = ['Todos']
-  categories.value.forEach(cat => {
-    const categoryName = cat.name
-    if (!categoryNames.includes(categoryName)) {
-      categoryNames.push(categoryName)
-    }
-  })
-  return categoryNames
-})
+// Categorías disponibles para filtrado (solo las que tienen productos visibles)
+const categoryOptions = computed(() => [
+  { id: '', name: 'Todos' },
+  ...categories.value
+    .filter((cat) => products.value.some((p) => p.category === cat.id))
+    .map((cat) => ({ id: cat.id, name: cat.name }))
+])
+
+const searchTokens = computed(() =>
+  [searchTerm.value, brandFilter.value, modelFilter.value, sizeFilter.value]
+    .join(' ')
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+)
+
+const productSearchText = (p: ProductType & { categoryName?: string }): string => {
+  const extra = p.extraData
+    ? Object.values(p.extraData).filter((v) => v !== null && v !== undefined).map(String)
+    : []
+  return [
+    p.name,
+    p.description,
+    p.codigo,
+    p.brandName || resolveBrandName(p.brandId, p.brandName),
+    p.categoryName || getCategoryById(p.category)?.name,
+    p.tireMeasure,
+    p.tireRim,
+    ...(p.colors || []),
+    ...extra
+  ].join(' ').toLowerCase()
+}
 
 // Productos filtrados
 const filteredProducts = computed(() => {
-  const term = searchTerm.value.trim().toLowerCase()
+  const tokens = searchTokens.value
 
-  const mapAndEnhance = (list: ProductType[]) => list
-    .map((p: ProductType) => ({
-      ...p,
-      category: getCategoryById(p.category)?.name || 'Sin categoría',
-      inStock: p.status === 'available'
-    }))
-    .sort((a: ProductType, b: ProductType) => {
-      // Primero los disponibles (available), luego los próximamente (coming-soon)
-      if (a.status === 'available' && b.status !== 'available') return -1
-      if (a.status !== 'available' && b.status === 'available') return 1
-      return 0
-    })
+  let baseList = products.value.filter((p) =>
+    (p.status === 'available' || p.status === 'coming-soon') &&
+    (!selectedCategory.value || p.category === selectedCategory.value)
+  )
 
-  let baseList = []
-  if (selectedCategory.value === 'Todos') {
-    baseList = products.value.filter(p => p.status === 'available' || p.status === 'coming-soon')
-  } else {
-    baseList = products.value.filter(p => getCategoryById(p.category)?.name === selectedCategory.value && (p.status === 'available' || p.status === 'coming-soon'))
-  }
-
-  // Si hay término de búsqueda, filtrar SÓLO por el nombre (título)
-  if (term) {
-    baseList = baseList.filter(p => {
-      const name = String(p.name || '').toLowerCase()
-      return name.includes(term)
+  if (tokens.length) {
+    baseList = baseList.filter((p) => {
+      const haystack = productSearchText(p)
+      return tokens.every((token) => haystack.includes(token))
     })
   }
 
-  return mapAndEnhance(baseList)
+  const enhanced = baseList.map((p: ProductType) => ({
+    ...p,
+    categoryName: p.categoryName || getCategoryById(p.category)?.name || 'Sin categoría',
+    inStock: p.status === 'available'
+  }))
+
+  return enhanced.sort((a: ProductType, b: ProductType) => {
+    // Prioridad: llantas primero, luego disponibles antes que próximamente
+    const aTire = isTireProduct(a) ? 0 : 1
+    const bTire = isTireProduct(b) ? 0 : 1
+    if (aTire !== bTire) return aTire - bTire
+    if (a.status === 'available' && b.status !== 'available') return -1
+    if (a.status !== 'available' && b.status === 'available') return 1
+    return 0
+  })
 })
 
-// Colores de Apple predeterminados (incluye variantes en inglés y español)
-const appleColors: Record<string, string> = {
-  // Nueva paleta actualizada
-  'naranja cósmico': '#ff5e00',
-  'naranja cosmico': '#ff5e00',
-  'azul profundo': '#003d5c',
+const colorPalette: Record<string, string> = {
   'plata': '#c0c0c0',
   'silver': '#c0c0c0',
   'azul': '#1976d2',
@@ -805,28 +811,21 @@ const appleColors: Record<string, string> = {
   'black': '#000000',
   'blanco': '#ffffff',
   'white': '#ffffff',
-  'azul neblina': '#a8c7dd',
-  'dorado claro': '#f7e7a1',
-  'azul cielo': '#87ceeb',
-  'rosa': '#ff69b4',
-  'pink': '#ff69b4',
+  'gris': '#808080',
+  'gray': '#808080',
+  'rojo': '#dc2626',
+  'red': '#dc2626',
   'amarillo': '#ffeb3b',
   'yellow': '#ffeb3b',
   'verde': '#4caf50',
-  'green': '#4caf50',
-  'púrpura': '#9c27b0',
-  'purpura': '#9c27b0',
-  'purple': '#9c27b0',
-  'morado': '#9c27b0',
-  'oro': '#ffd700',
-  'gold': '#ffd700'
+  'green': '#4caf50'
 }
 
 // Normaliza nombres y obtiene color; fallback a gris claro
 const getColorHex = (colorName: string): string => {
   if (!colorName) return '#cccccc'
   const key = colorName.trim().toLowerCase()
-  return appleColors[key] || '#cccccc'
+  return colorPalette[key] || '#cccccc'
 }
 </script>
 
@@ -867,6 +866,16 @@ const getColorHex = (colorName: string): string => {
   color: #666;
   max-width: 600px;
   margin: 0 auto;
+}
+
+.store-empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: #555;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
 }
 
 /* Barra de búsqueda */

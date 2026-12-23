@@ -1,7 +1,9 @@
 import { ref } from 'vue'
 import { productService } from '@/services/api'
+import { sortTiresFirst } from '@/types/ProductType'
 import type {
   Product,
+  ProductExtraData,
   CreateProductRequest,
   UpdateProductRequest
 } from '@/types/ProductType'
@@ -11,6 +13,20 @@ const products = ref<Product[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 
+// Parsea extraData (puede venir como JSON string del backend)
+function parseExtraData(raw: unknown): ProductExtraData | undefined {
+  if (!raw) return undefined
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as ProductExtraData
+    } catch {
+      return undefined
+    }
+  }
+  if (typeof raw === 'object') return raw as ProductExtraData
+  return undefined
+}
+
 // Normaliza la respuesta del backend al tipo Product del frontend
 function normalizeProduct(input: unknown): Product {
   if (typeof input === 'object' && input !== null) {
@@ -19,10 +35,29 @@ function normalizeProduct(input: unknown): Product {
     const id = anyProduct.id !== undefined ? String(anyProduct.id) : crypto.randomUUID()
     const name = String(anyProduct.name || '')
     const description = String(anyProduct.description || '')
-    const price = Number(anyProduct.price || 0)
-    const originalPrice = anyProduct.originalPrice !== null && anyProduct.originalPrice !== undefined
-      ? Number(anyProduct.originalPrice)
-      : undefined
+    const codigo =
+      anyProduct.codigo !== null && anyProduct.codigo !== undefined
+        ? String(anyProduct.codigo)
+        : undefined
+    const stock =
+      anyProduct.stock !== null && anyProduct.stock !== undefined
+        ? Number(anyProduct.stock)
+        : undefined
+
+    // Precios: soporta el nuevo contrato (precioIvaIncluido/precioPromocionalIvaIncluido)
+    // y hace fallback a los campos legacy (price/originalPrice)
+    const precioIvaIncluido = Number(
+      anyProduct.precioIvaIncluido ?? anyProduct.price ?? 0,
+    )
+    const promoRaw = anyProduct.precioPromocionalIvaIncluido ?? anyProduct.originalPrice
+    const precioPromocionalIvaIncluido =
+      promoRaw !== null && promoRaw !== undefined && Number(promoRaw) > 0
+        ? Number(promoRaw)
+        : undefined
+    const precioVenta =
+      anyProduct.precioVenta !== null && anyProduct.precioVenta !== undefined
+        ? Number(anyProduct.precioVenta)
+        : undefined
 
     // Parsear images (puede venir como JSON string del backend)
     let images: string[] = []
@@ -38,6 +73,12 @@ function normalizeProduct(input: unknown): Product {
 
     // categoryId del backend → category string en frontend
     const category = String(anyProduct.categoryId || '')
+    const categoryRelation = anyProduct.category as Record<string, unknown> | null | undefined
+    const categoryName = categoryRelation?.name
+      ? String(categoryRelation.name)
+      : anyProduct.categoryName !== null && anyProduct.categoryName !== undefined
+        ? String(anyProduct.categoryName)
+        : undefined
 
     const status = (anyProduct.status === 'available' ||
                    anyProduct.status === 'out-of-stock' ||
@@ -70,6 +111,20 @@ function normalizeProduct(input: unknown): Product {
       ? String(anyProduct.tireRim)
       : undefined
 
+    const brandRelation = anyProduct.brand as Record<string, unknown> | null | undefined
+    const brandIdRaw = anyProduct.brandId ?? brandRelation?.id
+    const brandId =
+      brandIdRaw !== null && brandIdRaw !== undefined
+        ? Number(brandIdRaw)
+        : undefined
+    const brandNameRaw = brandRelation?.name ?? anyProduct.brandName
+    const brandName =
+      brandNameRaw !== null && brandNameRaw !== undefined
+        ? String(brandNameRaw)
+        : undefined
+
+    const extraData = parseExtraData(anyProduct.extraData)
+
     const createdAtRaw = anyProduct.createdAt
     const updatedAtRaw = anyProduct.updatedAt
 
@@ -77,14 +132,21 @@ function normalizeProduct(input: unknown): Product {
       id,
       name,
       description,
-      price,
-      originalPrice,
+      codigo,
+      stock,
+      precioIvaIncluido,
+      precioPromocionalIvaIncluido,
+      precioVenta,
       images,
       category,
+      categoryName,
       status,
       colors,
       tireMeasure,
       tireRim,
+      extraData,
+      brandId,
+      brandName,
       isShowcase,
       showcaseImage,
       createdAt: createdAtRaw ? new Date(String(createdAtRaw)) : new Date(),
@@ -97,7 +159,7 @@ function normalizeProduct(input: unknown): Product {
     id: crypto.randomUUID(),
     name: '',
     description: '',
-    price: 0,
+    precioIvaIncluido: 0,
     images: [],
     category: '',
     status: 'available',
@@ -112,6 +174,7 @@ export function useBackendProducts() {
   const loadProducts = async (filters?: {
     name?: string
     categoryId?: number
+    brandId?: number
     showcase?: boolean
   }) => {
     loading.value = true
@@ -142,7 +205,7 @@ export function useBackendProducts() {
           }
         }
 
-        const normalized = productsToNormalize.map(normalizeProduct)
+        const normalized = sortTiresFirst(productsToNormalize.map(normalizeProduct))
         console.log('✅ [loadProducts] Productos normalizados:', normalized)
         products.value = normalized
         console.log('📋 [loadProducts] Products.value actualizado:', products.value.length, products.value)

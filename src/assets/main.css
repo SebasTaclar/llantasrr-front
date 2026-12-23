@@ -328,6 +328,12 @@ textarea::placeholder {
   .cart-count { font-size: 11px; padding: 4px 8px; }
 }
 
+.product-image-fallback {
+  object-fit: contain !important;
+  padding: 12px;
+  background: #f3f0f0;
+}
+
 /* Forzar modales a ocupar pantalla en móvil (fallback global) */
 @media (max-width: 768px) {
   .modal-overlay .modal-content,

@@ -14,6 +14,7 @@ class ProductService {
   async getProducts(params?: {
     name?: string
     categoryId?: number
+    brandId?: number
     showcase?: boolean
   }): Promise<ApiResponse<GetProductsResponse>> {
     try {
@@ -24,6 +25,7 @@ class ProductService {
         const queryParams = new URLSearchParams()
         if (params.name) queryParams.append('name', params.name)
         if (params.categoryId) queryParams.append('categoryId', String(params.categoryId))
+        if (params.brandId) queryParams.append('brandId', String(params.brandId))
         if (params.showcase !== undefined) queryParams.append('showcase', String(params.showcase))
 
         const queryString = queryParams.toString()

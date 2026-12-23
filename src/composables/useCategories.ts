@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue'
 import { categoryService } from '@/services/api'
+import { useBackendProducts } from './useBackendProducts'
 import type { Category, CreateCategoryRequest } from '@/types/CategoryType'
 
 // Estado global de categorías (inicializado vacío, se cargará desde el backend)
@@ -34,6 +35,24 @@ function normalizeCategory(input: unknown): Category {
 }
 
 export function useCategories() {
+  const { products: backendProducts, loadProducts } = useBackendProducts()
+
+  // Solo categorías que tienen productos visibles en el catálogo
+  const categoriesWithProducts = computed(() =>
+    categories.value.filter((category) =>
+      backendProducts.value.some(
+        (product) =>
+          product.category === category.id &&
+          !product.isShowcase &&
+          (product.status === 'available' || product.status === 'coming-soon')
+      )
+    )
+  )
+
+  const loadCatalog = async () => {
+    return await Promise.all([loadCategories(), loadProducts()])
+  }
+
   // Función para cargar todas las categorías con filtros opcionales
   const loadCategories = async (filters?: { name?: string; description?: string }) => {
     loading.value = true
@@ -64,7 +83,9 @@ export function useCategories() {
           }
         }
 
-        const normalized = categoriesToNormalize.map(normalizeCategory)
+        const normalized = categoriesToNormalize
+          .map(normalizeCategory)
+          .sort((a, b) => Number(a.id) - Number(b.id) || a.name.localeCompare(b.name))
         console.log('✅ [loadCategories] Categorías normalizadas:', normalized)
         categories.value = normalized
         console.log('📋 [loadCategories] Categories.value actualizado:', categories.value.length, categories.value)
@@ -195,9 +216,11 @@ export function useCategories() {
     // Computeds
     categoriesCount: computed(() => categories.value.length),
     hasCategories: computed(() => categories.value.length > 0),
+    categoriesWithProducts,
 
     // Funciones
     loadCategories,
+    loadCatalog,
     createCategory,
     updateCategory,
     deleteCategory,

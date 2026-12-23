@@ -25,7 +25,7 @@ defineOptions({ name: 'PromotionsPage' })
 </script>
 
 <style scoped>
-.hero-mini { padding-top: 96px; padding-bottom: 24px; background: linear-gradient(180deg,#000,#0b0b0b); color:#fff }
+.hero-mini { padding-top: calc(var(--navbar-height, 140px) + 20px); padding-bottom: 24px; background: linear-gradient(180deg,#000,#0b0b0b); color:#fff }
 .hero-mini .container { max-width:1100px; margin:0 auto; padding: 0 18px }
 .hero-mini h1 { font-size:2rem; margin:0 0 6px }
 .hero-mini p { margin:0; color:#ddd }

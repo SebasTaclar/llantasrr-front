@@ -15,17 +15,16 @@ Disallow: /checkout/processing
 Disallow: /payment-processing
 
 # Páginas principales permitidas
+Allow: /automovil
 Allow: /moto
 Allow: /carro
+Allow: /buscar
 Allow: /promociones
 Allow: /checkout
-Allow: /terms
+Allow: /terms-and-conditions
 
 # Crawl-delay para ser amigable con los servidores
 Crawl-delay: 1
-
-# Sitemap
-Sitemap: /sitemap.xml
 
 # Reglas específicas por bot
 User-agent: Googlebot
