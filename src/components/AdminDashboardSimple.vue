@@ -469,8 +469,8 @@
             </div>
 
             <div class="form-group">
-              <label>Marca *</label>
-              <select v-model="productForm.brandId" class="form-input" required>
+              <label>Marca</label>
+              <select v-model="productForm.brandId" class="form-input">
                 <option value="">Seleccionar marca</option>
                 <option v-for="brand in brands" :key="brand.id" :value="brand.id">
                   {{ brand.name }}
@@ -480,12 +480,12 @@
 
             <div class="form-row">
               <div class="form-group">
-                <label>Código *</label>
-                <input v-model="productForm.codigo" type="text" class="form-input" required placeholder="Ej: LLA-001" />
+                <label>Código</label>
+                <input v-model="productForm.codigo" type="text" class="form-input" placeholder="Ej: LLA-001" />
               </div>
               <div class="form-group">
-                <label>Stock *</label>
-                <input v-model.number="productForm.stock" type="number" class="form-input" min="0" step="1" required placeholder="0" />
+                <label>Stock</label>
+                <input v-model.number="productForm.stock" type="number" class="form-input" min="0" step="1" placeholder="0" />
               </div>
             </div>
 
@@ -494,14 +494,14 @@
                 <label>Precio con IVA incluido *</label>
                 <div class="price-input">
                   <span class="currency">$</span>
-                  <input v-model.number="productForm.precioIvaIncluido" type="number" class="form-input" step="1000" min="0" required placeholder="0" />
+                  <input v-model.number="productForm.precioIvaIncluido" type="number" class="form-input" step="any" min="0" required placeholder="0" />
                 </div>
               </div>
               <div class="form-group">
                 <label>Precio promocional con IVA</label>
                 <div class="price-input">
                   <span class="currency">$</span>
-                  <input v-model.number="productForm.precioPromocionalIvaIncluido" type="number" class="form-input" step="1000" min="0" placeholder="0" />
+                  <input v-model.number="productForm.precioPromocionalIvaIncluido" type="number" class="form-input" step="any" min="0" placeholder="0" />
                 </div>
               </div>
             </div>
@@ -511,7 +511,7 @@
                 <label>Precio de venta (sin IVA)</label>
                 <div class="price-input">
                   <span class="currency">$</span>
-                  <input v-model.number="productForm.precioVenta" type="number" class="form-input" step="1000" min="0" placeholder="0" />
+                  <input v-model.number="productForm.precioVenta" type="number" class="form-input" step="any" min="0" placeholder="0" />
                 </div>
               </div>
               <div class="form-group"></div>
@@ -528,8 +528,8 @@
                 </select>
               </div>
               <div class="form-group">
-                <label>Estado de Disponibilidad *</label>
-                <select v-model="productForm.status" class="form-input" required>
+                <label>Estado de Disponibilidad</label>
+                <select v-model="productForm.status" class="form-input">
                   <option value="available">✅ Disponible</option>
                   <option value="out-of-stock">❌ Sin Stock</option>
                   <option value="coming-soon">🔜 Próximamente</option>
@@ -539,13 +539,12 @@
 
             <!-- Medida de la llanta -->
             <div class="form-group">
-              <label>Medida de la Llanta *</label>
+              <label>Medida de la Llanta</label>
               <div class="tire-size-field">
                 <input
                   v-model="productForm.tireMeasure"
                   type="text"
                   class="form-input"
-                  required
                   placeholder="Ej: 205/55R16"
                 />
                 <div v-if="detectedRimLabel" class="tire-size-hint">
@@ -717,7 +716,7 @@
             </div>
             <div class="form-group">
               <label>Precio (COP) *</label>
-              <input v-model.number="showcaseForm.price" type="number" class="form-input" min="1" step="1000" required />
+              <input v-model.number="showcaseForm.price" type="number" class="form-input" min="1" step="any" required />
             </div>
             <div class="form-group">
               <label>Imagen del Producto *</label>
@@ -1373,16 +1372,15 @@ const closeShowcaseForm = () => {
   }
 }
 
-// Computed para validación de formulario
+// Validación alineada con ProductService.createProduct del backend:
+// name, description, precioIvaIncluido > 0, categoryId e images son obligatorios
 const isFormValid = computed(() => {
   return productForm.value.name.trim() !== '' &&
          productForm.value.description.trim() !== '' &&
-         productForm.value.brandId !== '' &&
-         productForm.value.codigo.trim() !== '' &&
-         productForm.value.stock >= 0 &&
          productForm.value.precioIvaIncluido > 0 &&
          productForm.value.category !== '' &&
-         productForm.value.tireMeasure.trim() !== ''
+         productForm.value.images.some((image) => image.trim().length > 0) &&
+         Number(productForm.value.stock) >= 0
 })
 
 const updateImagePreview = () => {
@@ -1486,19 +1484,21 @@ const saveProduct = () => {
   const payload = {
     name: productForm.value.name.trim(),
     description: productForm.value.description.trim(),
-    brandId: parseInt(productForm.value.brandId),
-    codigo: productForm.value.codigo.trim(),
-    stock: productForm.value.stock,
+    brandId: productForm.value.brandId ? parseInt(productForm.value.brandId) : undefined,
+    codigo: productForm.value.codigo.trim() || undefined,
+    stock: Number.isFinite(productForm.value.stock) ? Number(productForm.value.stock) : undefined,
     precioIvaIncluido: productForm.value.precioIvaIncluido,
     precioPromocionalIvaIncluido:
-      productForm.value.precioPromocionalIvaIncluido > 0
-        ? productForm.value.precioPromocionalIvaIncluido
+      Number(productForm.value.precioPromocionalIvaIncluido) > 0
+        ? Number(productForm.value.precioPromocionalIvaIncluido)
         : undefined,
-    precioVenta: productForm.value.precioVenta > 0 ? productForm.value.precioVenta : undefined,
+    precioVenta: Number.isFinite(productForm.value.precioVenta)
+      ? Number(productForm.value.precioVenta)
+      : undefined,
     images: cleanedImages,
     category: productForm.value.category,
     status: productForm.value.status,
-    colors: cleanedMeasure ? [cleanedMeasure] : [],
+    colors: cleanedMeasure ? [cleanedMeasure] : undefined,
     tireMeasure: cleanedMeasure || undefined,
     extraData: {
       propiedad: ed.propiedad?.trim() || undefined,

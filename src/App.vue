@@ -22,11 +22,25 @@
         </div>
 
         <div class="top-center">
-          <form class="search-form" @submit.prevent="submitSearch">
-            <input v-model="searchQuery" class="search-input" placeholder="Qué Buscas?" aria-label="Buscar" />
+          <form class="search-form" @submit.prevent="submitSearch" @keydown.esc="showSuggestions = false">
+            <input
+              v-model="searchQuery"
+              class="search-input"
+              placeholder="Qué Buscas?"
+              aria-label="Buscar"
+              autocomplete="off"
+              @focus="showSuggestions = true"
+              @input="showSuggestions = true"
+              @blur="onSearchBlur"
+            />
             <button class="search-btn" aria-label="Buscar">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="m21 21-4.35-4.35"/></svg>
             </button>
+            <SearchSuggestions
+              :suggestions="searchSuggestions"
+              :visible="showSuggestions"
+              @select="selectSuggestion"
+            />
           </form>
         </div>
 
@@ -71,9 +85,18 @@
               class="mobile-search-input"
               placeholder="Buscar llantas, marca o modelo"
               aria-label="Buscar"
+              autocomplete="off"
+              @focus="showSuggestions = true"
+              @input="showSuggestions = true"
+              @blur="onSearchBlur"
             />
             <button class="mobile-search-submit" type="submit">Buscar</button>
             <button type="button" class="mobile-search-close" @click="closeMobileSearch" aria-label="Cerrar búsqueda">✕</button>
+            <SearchSuggestions
+              :suggestions="searchSuggestions"
+              :visible="showSuggestions && isMobileSearchOpen"
+              @select="selectSuggestion"
+            />
           </form>
         </div>
 
@@ -149,6 +172,8 @@
 
   <!-- Botones flotantes de redes sociales -->
   <SocialFloating />
+
+  <Spinner v-if="isLoadingCatalog" label="Cargando productos..." />
 </template>
 
 <script setup lang="ts">
@@ -157,6 +182,11 @@ import { authService } from '@/services/api';
 import { onMounted, ref, watch, computed } from 'vue';
 import { useCart } from '@/composables/useCart'
 import { useCategories } from '@/composables/useCategories'
+import { useBackendProducts } from '@/composables/useBackendProducts'
+import { useProducts } from '@/composables/useProducts'
+import { isTireProduct, precioActual } from '@/types/ProductType'
+import SearchSuggestions, { type SearchSuggestion } from '@/components/SearchSuggestions.vue'
+import Spinner from '@/components/Spinner.vue'
 import router from './router';
 import SocialFloating from '@/components/SocialFloating.vue';
 import CartModal from '@/components/CartModal.vue'
@@ -165,17 +195,88 @@ const isLoggedIn = ref(false);
 const username = ref('');
 const isMobileMenuOpen = ref(false);
 const searchQuery = ref('');
+const showSuggestions = ref(false);
 const isMobileSearchOpen = ref(false);
 const mobileSearchInputRef = ref<HTMLInputElement | null>(null);
 
+const { products: catalogProducts, isLoadingShowcase } = useProducts()
+
+const normalizeSearch = (value: string): string =>
+  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+const searchSuggestions = computed<SearchSuggestion[]>(() => {
+  const query = normalizeSearch(searchQuery.value.trim())
+  if (!query || !catalogProducts.value.length) return []
+
+  const tokens = query.split(/\s+/).filter(Boolean)
+  const scored: Array<{ item: SearchSuggestion; score: number }> = []
+
+  for (const p of catalogProducts.value) {
+    if (p.status !== 'available' && p.status !== 'coming-soon') continue
+
+    const name = normalizeSearch(p.name || '')
+    const brand = normalizeSearch(p.brandName || '')
+    const code = normalizeSearch(p.codigo || '')
+    const category = normalizeSearch(p.categoryName || '')
+    const extra = p.extraData
+      ? Object.values(p.extraData).filter((v) => v !== null && v !== undefined).map((v) => normalizeSearch(String(v))).join(' ')
+      : ''
+    const haystack = `${name} ${brand} ${code} ${category} ${normalizeSearch(p.description || '')} ${extra}`
+
+    if (!tokens.every((token) => haystack.includes(token))) continue
+
+    let score = 0
+    if (name === query) score += 100
+    else if (name.startsWith(query)) score += 60
+    else if (name.includes(query)) score += 30
+    if (code.includes(query)) score += 25
+    if (brand.includes(query)) score += 15
+    if (isTireProduct(p)) score += 8
+    if (p.status === 'available') score += 2
+
+    scored.push({
+      score,
+      item: {
+        id: p.id,
+        name: p.name,
+        brand: p.brandName || '',
+        category: p.categoryName || '',
+        price: precioActual(p),
+        image: p.images[0] || '',
+      },
+    })
+  }
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10)
+    .map(({ item }) => item)
+})
+
+const onSearchBlur = () => {
+  setTimeout(() => {
+    showSuggestions.value = false
+  }, 150)
+}
+
+const selectSuggestion = (item: SearchSuggestion) => {
+  showSuggestions.value = false
+  isMobileSearchOpen.value = false
+  searchQuery.value = ''
+  router.push({ path: '/buscar', query: { q: item.name } })
+}
+
 const submitSearch = () => {
   const q = (searchQuery.value || '').trim()
+  showSuggestions.value = false
   searchQuery.value = ''
   router.push({ path: '/buscar', query: q ? { q } : {} })
 }
 
 // Categorías con productos desde el backend
 const { categoriesWithProducts, loadCatalog } = useCategories()
+const { loading: productsLoading } = useBackendProducts()
+const isLoadingCatalog = computed(() => productsLoading.value || isLoadingShowcase.value)
 
 // Carrito
 const { totalItems, toggleCart } = useCart()
@@ -354,7 +455,7 @@ watch(route, () => {
 
 .top-center { flex: 1; display:flex; justify-content:center }
 
-.search-form { display:flex; align-items:center; gap:8px; width:100%; max-width:360px }
+.search-form { position:relative; display:flex; align-items:center; gap:8px; width:100%; max-width:360px }
 .search-input { width:100%; padding:8px 12px; border-radius:999px; border:1px solid rgba(0,0,0,0.08); background:#fff; font-size:14px }
 .search-btn { background:#111827; color:#fff; border:none; padding:8px 10px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center }
 
@@ -995,6 +1096,7 @@ watch(route, () => {
   padding: 18px;
 }
 .mobile-search-box {
+  position: relative;
   width: 100%;
   max-width: 720px;
   background: #fff;

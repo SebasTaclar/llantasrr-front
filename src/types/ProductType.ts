@@ -39,19 +39,24 @@ export type Product = {
   updatedAt?: Date
 }
 
-// Helpers de precio (el precio vigente es el promocional si existe)
-type PriceFields = Pick<Product, 'precioIvaIncluido' | 'precioPromocionalIvaIncluido'>
+// Helpers de precio: promocional > precioVenta > precioIvaIncluido
+type PriceFields = Pick<
+  Product,
+  'precioIvaIncluido' | 'precioPromocionalIvaIncluido' | 'precioVenta'
+>
 
 export const precioActual = (product: PriceFields): number => {
   const promo = product.precioPromocionalIvaIncluido
-  return promo && promo > 0 ? promo : product.precioIvaIncluido
+  if (promo && promo > 0) return promo
+  const venta = product.precioVenta
+  if (venta && venta > 0) return venta
+  return product.precioIvaIncluido
 }
 
 export const precioAnterior = (product: PriceFields): number | undefined => {
-  const promo = product.precioPromocionalIvaIncluido
-  return promo && promo > 0 && promo < product.precioIvaIncluido
-    ? product.precioIvaIncluido
-    : undefined
+  const base = Math.max(product.precioIvaIncluido, product.precioVenta || 0)
+  const actual = precioActual(product)
+  return base > actual ? base : undefined
 }
 
 export const descuentoPercent = (product: PriceFields): number => {

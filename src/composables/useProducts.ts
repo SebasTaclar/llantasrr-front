@@ -174,7 +174,9 @@ export function useProducts() {
               id: p.id.toString(),
               name: p.name,
               description: p.description,
-              price: promo && promo > 0 ? promo : (regular || 0),
+              price: promo && promo > 0
+                ? promo
+                : (p.precioVenta && p.precioVenta > 0 ? p.precioVenta : (regular || 0)),
               image: p.showcaseImage || (typeof p.images === 'string' ? JSON.parse(p.images)[0] : p.images[0]) || '',
               category: p.categoryId.toString(),
               createdAt: new Date(p.createdAt)
